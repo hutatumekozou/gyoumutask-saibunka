@@ -9,12 +9,16 @@ const state = {
   isSelectingCrop: false,
   cropDragStart: null,
   savedCards: [],
+  pendingTaskFlow: null,
+  activeTaskCardId: null,
 };
 
 const els = {
   tabButtons: document.querySelectorAll(".tab-button"),
   builderTab: document.querySelector("#builderTab"),
   cardsTab: document.querySelector("#cardsTab"),
+  completedTab: document.querySelector("#completedTab"),
+  executeTab: document.querySelector("#executeTab"),
   cropperTab: document.querySelector("#cropperTab"),
   promptsTab: document.querySelector("#promptsTab"),
   videoInput: document.querySelector("#videoInput"),
@@ -33,14 +37,20 @@ const els = {
   refreshPreview: document.querySelector("#refreshPreview"),
   downloadPng: document.querySelector("#downloadPng"),
   downloadJpg: document.querySelector("#downloadJpg"),
-  cardTitleInput: document.querySelector("#cardTitleInput"),
+  taskTitleInput: document.querySelector("#taskTitleInput"),
+  referenceUrlInput: document.querySelector("#referenceUrlInput"),
   cardImageInput: document.querySelector("#cardImageInput"),
-  lastCookedInput: document.querySelector("#lastCookedInput"),
-  cardBenefitOptions: document.querySelector("#cardBenefitOptions"),
-  cardSelectedBenefits: document.querySelector("#cardSelectedBenefits"),
+  workflowTextInput: document.querySelector("#workflowTextInput"),
   saveCardImage: document.querySelector("#saveCardImage"),
+  saveSummaryCard: document.querySelector("#saveSummaryCard"),
+  summaryPreview: document.querySelector("#summaryPreview"),
   cardGallery: document.querySelector("#cardGallery"),
   cardGalleryStatus: document.querySelector("#cardGalleryStatus"),
+  completedGalleryStatus: document.querySelector("#completedGalleryStatus"),
+  executionTitle: document.querySelector("#executionTitle"),
+  executionStatus: document.querySelector("#executionStatus"),
+  executionContent: document.querySelector("#executionContent"),
+  saveExecutionProgress: document.querySelector("#saveExecutionProgress"),
   cropVideoInput: document.querySelector("#cropVideoInput"),
   cropIntervalInput: document.querySelector("#cropIntervalInput"),
   generateCrops: document.querySelector("#generateCrops"),
@@ -62,6 +72,9 @@ const els = {
   editBenefits: document.querySelector("#editBenefits"),
   resetPrompts: document.querySelector("#resetPrompts"),
   generatePrompts: document.querySelector("#generatePrompts"),
+  generateImagePrompt: document.querySelector("#generateImagePrompt"),
+  imagePromptTaskTitle: document.querySelector("#imagePromptTaskTitle"),
+  completedProcedureInput: document.querySelector("#completedProcedureInput"),
   gptPromptOutput: document.querySelector("#gptPromptOutput"),
   tsussyPromptOutput: document.querySelector("#tsussyPromptOutput"),
   promptOutputPanel: document.querySelector("#promptsTab"),
@@ -760,17 +773,21 @@ function resetBuilderInputs() {
 }
 
 function switchTab(tabName) {
-  const isCards = tabName === "cards";
+  const isSummarize = tabName === "summarize";
+  const isCompleted = tabName === "completed";
+  const isExecute = tabName === "execute";
   const isCropper = tabName === "cropper";
   const isPrompts = tabName === "prompts";
-  els.builderTab.hidden = isCards || isCropper || isPrompts;
-  els.cardsTab.hidden = !isCards;
+  els.builderTab.hidden = isSummarize || isCompleted || isExecute || isCropper || isPrompts;
+  els.cardsTab.hidden = !isSummarize;
+  els.completedTab.hidden = !isCompleted;
+  els.executeTab.hidden = !isExecute;
   els.cropperTab.hidden = !isCropper;
   els.promptsTab.hidden = !isPrompts;
   els.tabButtons.forEach((button) => {
     button.classList.toggle("active", button.dataset.tab === tabName);
   });
-  if (isCards) {
+  if (isCompleted || isExecute) {
     loadSavedCards();
   } else if (isCropper) {
     drawCropPreview();
@@ -860,37 +877,50 @@ async function getBundledCards() {
   }
 }
 
-async function saveCompletedCard() {
-  const file = els.cardImageInput.files?.[0];
-  if (!file) {
-    els.cardGalleryStatus.textContent = "先に完成カード画像を選択してください";
+async function summarizeTaskFlow() {
+  const files = Array.from(els.cardImageInput.files || []);
+  if (!files.length) {
+    els.cardGalleryStatus.textContent = "先にAI生成画像を選択してください";
+    return;
+  }
+
+  const workflowText = els.workflowTextInput.value.trim();
+  if (!workflowText) {
+    els.cardGalleryStatus.textContent = "AIが生成した作業フローを貼り付けてください";
+    return;
+  }
+
+  const taskTitle = els.taskTitleInput.value.trim();
+  if (!taskTitle) {
+    els.cardGalleryStatus.textContent = "作業タスク名を入力してください";
     return;
   }
 
   const originalLabel = els.saveCardImage.textContent;
   els.saveCardImage.disabled = true;
-  els.saveCardImage.textContent = "保存中...";
+  els.saveCardImage.textContent = "まとめ中...";
 
   try {
-    const image = await readFileAsDataUrl(file);
-    const title = els.cardTitleInput.value.trim() || file.name.replace(/\.[^.]+$/, "");
-    const benefits = getCheckedValues(els.cardBenefitOptions);
-    await addCardRecord({
-      id: crypto.randomUUID(),
-      title,
-      image,
-      lastCookedAt: els.lastCookedInput.value,
-      cookCount: els.lastCookedInput.value ? 1 : 0,
-      benefits,
-      createdAt: new Date().toISOString(),
+    const images = await Promise.all(files.map((selectedFile) => readFileAsDataUrl(selectedFile)));
+    const referenceUrl = els.referenceUrlInput.value.trim();
+    const summary = parseWorkflowSummary(workflowText, taskTitle);
+    state.pendingTaskFlow = {
+      kind: "task-flow",
+      title: taskTitle,
+      referenceUrl,
+      image: images[0],
+      images,
+      workflowText,
+      summary,
+      checkedItems: {},
+    };
+    els.summaryPreview.innerHTML = renderTaskFlowDetailMarkup(state.pendingTaskFlow, {
+      isChecklist: true,
+      isInteractive: false,
     });
-
-    els.cardTitleInput.value = "";
-    els.cardImageInput.value = "";
-    els.lastCookedInput.value = "";
-    clearCheckedValues(els.cardBenefitOptions);
-    updateCardSelectedBenefitsDisplay();
-    await loadSavedCards();
+    els.summaryPreview.classList.remove("summary-preview-empty");
+    els.saveSummaryCard.disabled = false;
+    els.cardGalleryStatus.textContent = "まとめ完了。下の保存ボタンで完成品カードに保存できます。";
   } catch (error) {
     els.cardGalleryStatus.textContent = error.message;
   } finally {
@@ -899,32 +929,96 @@ async function saveCompletedCard() {
   }
 }
 
+async function saveSummarizedTaskFlow() {
+  if (!state.pendingTaskFlow) {
+    els.cardGalleryStatus.textContent = "先に「まとめる」を押してください";
+    return;
+  }
+
+  const originalLabel = els.saveSummaryCard.textContent;
+  els.saveSummaryCard.disabled = true;
+  els.saveSummaryCard.textContent = "保存中...";
+
+  try {
+    await addCardRecord({
+      id: crypto.randomUUID(),
+      ...state.pendingTaskFlow,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    els.taskTitleInput.value = "";
+    els.referenceUrlInput.value = "";
+    els.cardImageInput.value = "";
+    els.workflowTextInput.value = "";
+    els.summaryPreview.innerHTML = "作業タスク名、画像、作業フローを入れて「まとめる」を押してください。";
+    els.summaryPreview.classList.add("summary-preview-empty");
+    state.pendingTaskFlow = null;
+    els.cardGalleryStatus.textContent = "完成品カードに保存しました";
+    await loadSavedCards();
+    switchTab("completed");
+  } catch (error) {
+    els.cardGalleryStatus.textContent = error.message;
+  } finally {
+    els.saveSummaryCard.textContent = originalLabel;
+    els.saveSummaryCard.disabled = !state.pendingTaskFlow;
+  }
+}
+
 async function loadSavedCards() {
   try {
-    const [bundledCards, localCards] = await Promise.all([getBundledCards(), getCardRecords()]);
+    const localCards = await getCardRecords();
     const cardMap = new Map();
-    bundledCards.forEach((card) => cardMap.set(card.id, card));
-    localCards.forEach((card) => cardMap.set(card.id, card));
+    localCards.filter((card) => card.kind === "task-flow").forEach((card) => cardMap.set(card.id, card));
     const cards = [...cardMap.values()].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
     state.savedCards = cards;
     renderCardGallery(cards);
+    renderExecutionView();
   } catch (error) {
-    els.cardGalleryStatus.textContent = error.message;
+    els.completedGalleryStatus.textContent = error.message;
   }
 }
 
 function renderCardGallery(cards) {
   els.cardGallery.innerHTML = "";
-  els.cardGalleryStatus.textContent = `${cards.length}枚`;
+  els.completedGalleryStatus.textContent = `${cards.length}件`;
 
   if (!cards.length) {
     const empty = document.createElement("p");
-    empty.textContent = "ChatGPTで作った完成カード画像を追加すると、ここに保存されます。";
+    empty.textContent = "まとめるタブで保存すると、ここに完成品カードが並びます。";
     els.cardGallery.append(empty);
     return;
   }
 
   cards.forEach((card) => {
+    if (card.kind === "task-flow") {
+      els.cardGallery.append(renderCompletedTaskCard(card));
+      return;
+    }
+    els.cardGallery.append(renderRecipeCard(card));
+  });
+}
+
+function renderCompletedTaskCard(card) {
+  const item = document.createElement("article");
+  item.className = "saved-card completed-task-card";
+  const imageSrc = getCardImages(card)[0] || card.url;
+  item.innerHTML = `
+    <img src="${imageSrc}" alt="${escapeHtml(card.title)}">
+    <div class="saved-card-body">
+      <h3>${escapeHtml(card.title)}</h3>
+      <div class="saved-card-meta">作成日 ${formatDateTime(card.createdAt)}</div>
+      ${renderReferenceUrl(card.referenceUrl)}
+      <div class="saved-card-actions">
+        <button type="button" data-run-task-card="${card.id}">タスクを実行する</button>
+        <button type="button" data-delete-card="${card.id}" data-bundled="${card.bundled ? "true" : "false"}">削除</button>
+      </div>
+    </div>
+  `;
+  return item;
+}
+
+function renderRecipeCard(card) {
     const item = document.createElement("article");
     item.className = "saved-card";
     const imageSrc = card.image || card.url;
@@ -968,8 +1062,273 @@ function renderCardGallery(cards) {
         </div>
       </div>
     `;
-    els.cardGallery.append(item);
+    return item;
+}
+
+function parseWorkflowSummary(text, fallbackTitle = "作業フロー") {
+  const sourceLines = String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const sections = splitWorkflowSections(sourceLines);
+  const taskSteps = parseStepBlocks(sections.tasks);
+  const checklistSteps = parseChecklistBlocks(sections.checklist);
+  const title = fallbackTitle || taskSteps[0]?.title || checklistSteps[0]?.title || "作業フロー";
+
+  return {
+    title,
+    purpose: sections.purpose.join("\n"),
+    flow: sections.flow,
+    taskSteps,
+    checklistSteps,
+  };
+}
+
+function splitWorkflowSections(sourceLines) {
+  const sections = {
+    purpose: [],
+    flow: [],
+    tasks: [],
+    checklist: [],
+  };
+  let current = "purpose";
+  sourceLines.forEach((line) => {
+    const normalized = line.replace(/^#+\s*/, "");
+    if (/^目的$/.test(normalized)) {
+      current = "purpose";
+      return;
+    }
+    if (/^全体の流れ$/.test(normalized)) {
+      current = "flow";
+      return;
+    }
+    if (/^実行タスク一覧$/.test(normalized)) {
+      current = "tasks";
+      return;
+    }
+    if (/^チェックリスト$/.test(normalized)) {
+      current = "checklist";
+      return;
+    }
+    if (/^(つまずきやすいポイント|ObsidianとNotionの使い分け|最初にやるべきこと)$/.test(normalized)) {
+      current = "other";
+      return;
+    }
+    if (sections[current]) sections[current].push(line);
   });
+  return sections;
+}
+
+function parseStepBlocks(linesToParse) {
+  const steps = [];
+  let current = null;
+  linesToParse.forEach((line) => {
+    const match = line.match(/^(?:#+\s*)?STEP\s*([0-9０-９]+)\s*[：:.]\s*(.+)$/i);
+    if (match) {
+      if (current) steps.push(current);
+      current = {
+        number: normalizeStepNumber(match[1]),
+        title: match[2].trim(),
+        details: [],
+      };
+      return;
+    }
+    if (!current) return;
+    current.details.push(line);
+  });
+  if (current) steps.push(current);
+  return steps;
+}
+
+function parseChecklistBlocks(linesToParse) {
+  return parseStepBlocks(linesToParse).map((step) => {
+    const items = [];
+    const details = [];
+    step.details.forEach((line) => {
+      const item = line.match(/^(?:[-*]\s*)?\[\s?[ xX]?\s?\]\s*(.+)$/);
+      if (item) {
+        items.push(item[1].trim());
+      } else {
+        details.push(line);
+      }
+    });
+    return { ...step, details, items };
+  });
+}
+
+function normalizeStepNumber(value) {
+  return String(value).replace(/[０-９]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0));
+}
+
+function renderTaskFlowCard(card) {
+  const item = document.createElement("article");
+  item.className = "saved-card task-flow-card";
+  item.innerHTML = renderTaskFlowDetailMarkup(card, { isChecklist: true, isInteractive: true });
+  return item;
+}
+
+function renderTaskFlowDetailMarkup(card, options = {}) {
+  const { isChecklist = true, isInteractive = true } = options;
+  const summary = card.summary || parseWorkflowSummary(card.workflowText || "");
+  const imageSrc = getCardImages(card)[0] || card.url;
+  return `
+    <div class="task-flow-hero">
+      <img src="${imageSrc}" alt="${escapeHtml(summary.title)}">
+      <div>
+        <p class="saved-card-meta">作成日 ${formatDateTime(card.createdAt)}</p>
+        <h3>${escapeHtml(card.title || summary.title)}</h3>
+        ${renderReferenceUrl(card.referenceUrl)}
+      </div>
+    </div>
+    ${renderTaskFlowImages(card)}
+    ${renderPurposeSection(summary)}
+    ${renderStepSection("実行タスク一覧", summary.taskSteps, card, false)}
+    ${isChecklist ? renderStepSection("チェックリスト", summary.checklistSteps, card, true, isInteractive) : ""}
+  `;
+}
+
+function renderReferenceUrl(url) {
+  if (!url) return "";
+  const safeUrl = escapeHtml(url);
+  return `<a class="reference-url" href="${safeUrl}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>`;
+}
+
+function getCardImages(card) {
+  if (Array.isArray(card.images) && card.images.length) return card.images;
+  if (card.image) return [card.image];
+  if (card.url) return [card.url];
+  return [];
+}
+
+function renderTaskFlowImages(card) {
+  const images = getCardImages(card);
+  if (images.length <= 1) return "";
+  return `
+    <section class="task-flow-images">
+      <h4>添付画像</h4>
+      <div>
+        ${images
+          .map(
+            (image, index) => `
+              <figure>
+                <img src="${image}" alt="${escapeHtml(card.title)} ${index + 1}">
+                <figcaption>${index === 0 ? "代表画像" : `画像 ${index + 1}`}</figcaption>
+              </figure>
+            `,
+          )
+          .join("")}
+      </div>
+    </section>
+  `;
+}
+
+function renderPurposeSection(summary) {
+  const purpose = summary.purpose ? `<p>${escapeHtml(summary.purpose).replace(/\n/g, "<br>")}</p>` : "";
+  const flow = summary.flow.length
+    ? `<ol>${summary.flow.map((line) => `<li>${escapeHtml(line.replace(/^[-・]\s*/, ""))}</li>`).join("")}</ol>`
+    : "";
+  if (!purpose && !flow) return "";
+  return `
+    <section class="flow-overview">
+      ${purpose ? `<h4>目的</h4>${purpose}` : ""}
+      ${flow ? `<h4>全体の流れ</h4>${flow}` : ""}
+    </section>
+  `;
+}
+
+function renderStepSection(title, steps, card, isChecklist, isInteractive = true) {
+  if (!steps.length) return "";
+  return `
+    <section class="flow-step-section">
+      <h4>${escapeHtml(title)}</h4>
+      <div class="flow-step-list">
+        ${steps.map((step, index) => renderFlowStep(step, card, isChecklist, index, isInteractive)).join("")}
+      </div>
+    </section>
+  `;
+}
+
+function renderFlowStep(step, card, isChecklist, index, isInteractive = true) {
+  const detailLines = step.details || [];
+  const details = detailLines.length
+    ? `<div class="flow-step-details">${detailLines.map((line) => `<p>${escapeHtml(line)}</p>`).join("")}</div>`
+    : "";
+  const checklist = isChecklist ? renderChecklistItems(step, card, index, isInteractive) : "";
+  return `
+    <details class="flow-step" ${index === 0 ? "open" : ""}>
+      <summary>
+        <span>STEP ${escapeHtml(step.number)}</span>
+        <strong>${escapeHtml(step.title)}</strong>
+      </summary>
+      ${details}
+      ${checklist}
+    </details>
+  `;
+}
+
+function renderChecklistItems(step, card, stepIndex, isInteractive = true) {
+  if (!step.items?.length) return "";
+  const checkedItems = card.checkedItems || {};
+  return `
+    <div class="flow-checklist">
+      ${step.items
+        .map((item, itemIndex) => {
+          const key = `${stepIndex}-${itemIndex}`;
+          const checked = Boolean(checkedItems[key]);
+          return `
+            <label class="flow-check-item ${checked ? "completed" : ""}">
+              <input type="checkbox" ${checked ? "checked" : ""} ${isInteractive ? "" : "disabled"} data-flow-check="${card.id || ""}" data-check-key="${key}">
+              <span>${escapeHtml(item)}</span>
+            </label>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
+function runTaskCard(cardId) {
+  state.activeTaskCardId = cardId;
+  renderExecutionView();
+  switchTab("execute");
+}
+
+function renderExecutionView() {
+  if (!els.executionContent) return;
+  const card = findSavedCard(state.activeTaskCardId);
+  if (!card) {
+    els.executionTitle.textContent = "実行中の画面";
+    els.executionStatus.textContent = "完成品カードから「タスクを実行する」を押してください。";
+    els.executionContent.textContent = "実行するカードが選択されていません。";
+    els.executionContent.className = "summary-preview-empty";
+    els.saveExecutionProgress.disabled = true;
+    return;
+  }
+
+  els.executionTitle.textContent = card.title;
+  els.executionStatus.textContent = getExecutionProgressLabel(card);
+  els.executionContent.className = "execution-detail";
+  els.executionContent.innerHTML = renderTaskFlowDetailMarkup(card, { isChecklist: true, isInteractive: true });
+  els.saveExecutionProgress.disabled = false;
+}
+
+function getExecutionProgressLabel(card) {
+  const total = getChecklistItemCount(card);
+  const done = Object.keys(card.checkedItems || {}).length;
+  if (!total) return "チェックリストがありません";
+  return `${done} / ${total} 完了`;
+}
+
+function getChecklistItemCount(card) {
+  const summary = card.summary || parseWorkflowSummary(card.workflowText || "", card.title);
+  return summary.checklistSteps.reduce((total, step) => total + (step.items?.length || 0), 0);
+}
+
+async function saveExecutionProgress() {
+  const card = findSavedCard(state.activeTaskCardId);
+  if (!card) return;
+  const saved = await updateCompletedCard(card.id, { checkedItems: card.checkedItems || {}, updatedAt: new Date().toISOString() }, false);
+  els.executionStatus.textContent = saved ? `保存しました。${getExecutionProgressLabel(card)}` : "進捗を保存できませんでした";
 }
 
 async function deleteCompletedCard(cardId) {
@@ -1032,6 +1391,22 @@ async function updateCompletedCardBenefits(cardId, benefits) {
   }
   setCardBenefitEditorState(cardId, false);
   els.cardGalleryStatus.textContent = "効能を保存しました";
+}
+
+async function updateTaskFlowCheck(cardId, key, isChecked) {
+  const card = findSavedCard(cardId);
+  if (!card) return;
+  const checkedItems = { ...(card.checkedItems || {}) };
+  if (isChecked) {
+    checkedItems[key] = true;
+  } else {
+    delete checkedItems[key];
+  }
+  await updateCompletedCard(cardId, { checkedItems }, false);
+  card.checkedItems = checkedItems;
+  if (state.activeTaskCardId === cardId) {
+    els.executionStatus.textContent = getExecutionProgressLabel(card);
+  }
 }
 
 async function updateCompletedCard(cardId, updates, shouldReload = true) {
@@ -1255,26 +1630,217 @@ function escapeFilename(value) {
 }
 
 function generatePromptTexts() {
-  const title = els.promptTitleInput.value.trim() || "このレシピ";
-  const stepsText = els.promptStepsInput.value.trim();
-  const benefitsText = els.promptBenefitsInput.value.trim();
+  const title = els.promptTitleInput.value.trim() || "この実行タスク";
+  const reportText = els.promptStepsInput.value.trim();
 
-  els.gptPromptOutput.value = `${title}
+  els.gptPromptOutput.value = `あなたは、動画学習の内容を「実際に手を動かして再現できるタスク」に分解するアシスタントです。
 
-${stepsText || "（手順）"}
+以下の3つの情報をもとに、初心者でも1から順番に実行できるように、作業タスクを整理してください。
 
-について、添付した画像の工程を参照して、1枚のレシピ画像を作ってください。
+【入力情報】
 
-材料費と調理時間も入れてください。
-材料、手順、完成イメージ、栄養や日持ちが分かる場合は、それも見やすく整理してください。`;
+1. 実行タスク名
+これは「最終的に何ができるようになりたいか」を表します。
 
-  els.tsussyPromptOutput.value = `${title}について
+2. NotebookLMで作成した動画の詳細レポート
+動画全体の内容、重要ポイント、手順、注意点、背景知識が含まれています。
 
-効能候補一覧:
-${benefitsText || "（各レシピについての効能候補一覧）"}
+3. 動画の重要箇所のスクリーンショット
+画面操作、設定画面、ボタン位置、作業の流れを理解するための補足情報です。
 
-このレシピに該当する上記のプラス効果一覧から
-該当するものをピックアップして`;
+
+【あなたにやってほしいこと】
+
+上記3つの情報を統合して、動画で学んだ内容を「実行順のタスクフロー」に変換してください。
+
+単なる要約ではなく、実際に作業する人が上から順番に進めれば完了できる形にしてください。
+
+スクリーンショットから読み取れる画面操作やボタン名、設定項目、注意点もできるだけ反映してください。
+
+情報が不足している部分は、無理に断定せず「要確認」と書いてください。
+
+
+【出力形式】
+
+## 目的
+
+この作業で最終的にできるようになることを、1〜2文で説明してください。
+
+
+## 全体の流れ
+
+作業全体を大きく3〜6ステップに分けて、流れがわかるように箇条書きでまとめてください。
+
+
+## 実行タスク一覧
+
+以下の形式で、作業順にタスクを分解してください。
+
+### STEP 1：〇〇する
+
+- やること：
+- 具体的な操作：
+- 確認ポイント：
+- 注意点：
+- 完了条件：
+
+### STEP 2：〇〇する
+
+- やること：
+- 具体的な操作：
+- 確認ポイント：
+- 注意点：
+- 完了条件：
+
+必要な分だけSTEPを増やしてください。
+
+
+## つまずきやすいポイント
+
+初心者が間違えやすい点、見落としやすい設定、注意すべき操作を箇条書きでまとめてください。
+
+
+## 最初にやるべきこと
+
+今すぐ取りかかるなら、最初の1アクションとして何をすべきかを具体的に書いてください。
+
+
+【出力ルール】
+
+- 初心者にもわかる言葉で書く
+- 抽象的な説明だけで終わらせない
+- 「確認する」「設定する」だけでなく、何をどう確認・設定するのかを書く
+- 作業順が前後しないように整理する
+- スクリーンショットの内容とレポート内容が食い違う場合は、その旨を書く
+- 不明点は推測で断定せず「要確認」と書く
+- 最終的に、上から順番に読めばその作業を再現できる形にする
+
+
+最後に、各STEPをさらに細かいチェックリスト形式にしてください。
+
+例：
+- [ ] 〇〇を開く
+- [ ] 〇〇をクリックする
+- [ ] 〇〇が表示されていることを確認する
+- [ ] 〇〇を保存する
+
+
+今回依頼する 業務タスクの内容
+
+実行タスク:
+${title}
+
+NotebookLMのレポート:
+${reportText || "（NotebookLMのレポートの入力内容）"}`;
+}
+
+function generateImagePromptText() {
+  const title = els.promptTitleInput.value.trim() || "この実行タスク";
+  const procedureText = els.completedProcedureInput.value.trim();
+
+  if (!procedureText) {
+    els.tsussyPromptOutput.value = "先に、Claudeで作成した作業手順書を左下の枠に貼り付けてください。";
+    return;
+  }
+
+  els.tsussyPromptOutput.value = `あなたは、作業手順書と添付スクリーンショットをもとに、学習・実行用の画像を設計するアシスタントです。
+
+これから、以下の3つの情報を提示します。
+
+1. 実行タスク名（何ができるようになりたいか）
+2. AIが生成した作業手順書
+3. 動画の重要箇所のスクリーンショット
+
+スクリーンショットは、このチャットに画像として添付します。
+
+この3つの内容を統合して、画像生成AIにそのまま渡せる「画像生成用プロンプト」を作成してください。
+
+【実行タスク名】
+${title}
+
+【AIが生成した作業手順書】
+${procedureText}
+
+【添付するスクリーンショット】
+このチャットに添付した画像を参照してください。
+画面構成、ボタン名、設定項目、操作順、重要なUIの見た目をできるだけ反映してください。
+
+【絶対に作成したい画像】
+
+次の2種類を必ず分けて作成してください。
+STEP別画像だけで終わらせないでください。
+最初に必ず「全体概要カード」を1枚作成してください。
+
+1. 全体概要カード：1枚
+- これはSTEP別カードとは別物です
+- 1枚の画像を4分割レイアウトにする
+- 4つの区画で、作業の目的、全体の流れ、重要ポイント、最終的にできることをまとめる
+- 個別STEPの細かい操作説明ではなく、「この作業全体が何をするものか」が一目でわかる俯瞰画像にする
+- 実行タスク名を大きく入れる
+- 画像のタイトルには「全体概要」「はじめに」「この作業でできること」など、概要カードだとわかる表現を入れる
+
+2. STEP別作業カード：必要枚数
+- 1枚の画像を4分割レイアウトにする
+- 1枚につき必ず最大4STEPまで入れる
+- STEPを4つごとに区切って、全STEPを漏れなく分割する
+- 例：STEP 1〜4、STEP 5〜8、STEP 9〜12、STEP 13〜16、STEP 17〜20
+- それぞれの区画に、STEPごとの代表的な作業イメージを入れる
+- 添付スクリーンショットから読み取れるUIや操作場面を反映する
+
+今回の作成枚数の考え方:
+- 全体概要カードは必ず1枚
+- STEP別作業カードは、STEP4つごとに1枚
+- 合計枚数 = 1 + ceil(STEP数 / 4)
+- STEPが10個ある場合は、全体概要1枚 + STEP別3枚 = 合計4枚
+  - 画像1：全体概要カード
+  - 画像2：STEP 1〜4
+  - 画像3：STEP 5〜8
+  - 画像4：STEP 9〜10
+- STEPが20個ある場合は、全体概要1枚 + STEP別5枚 = 合計6枚
+  - 画像1：全体概要カード
+  - 画像2：STEP 1〜4
+  - 画像3：STEP 5〜8
+  - 画像4：STEP 9〜12
+  - 画像5：STEP 13〜16
+  - 画像6：STEP 17〜20
+
+【画像の方向性】
+
+- 実行タスク名が主役として伝わる
+- 初心者が見ても作業の流れを理解できる
+- 業務用の手順書カードとして使える、見やすく整理されたデザイン
+- 文字は大きく、短く、読みやすい
+- 余計な装飾よりも、作業内容と操作イメージのわかりやすさを優先する
+- 画面UIを描く場合は、添付スクリーンショットの雰囲気を参考にする
+
+【重要な制約】
+
+- 全体概要カードを省略しない
+- 全体概要カードをSTEP別カードの1枚目として扱わない
+- STEP別カードだけを3枚作るのは禁止
+- 必ず「全体概要カード1枚 + STEP4つごとのSTEP別カード」の構成にする
+- 画像生成AIが複数画像を作れる場合は、全体概要カードから順番に生成する
+- 一度に複数画像を生成できない場合は、まず「全体概要カード」の画像生成プロンプトを最初に出力し、その後にSTEP別カードのプロンプトを続ける
+
+【出力してほしい形式】
+
+以下のように、画像ごとに分けて出力してください。
+
+## 画像1：全体概要4分割画像用プロンプト
+そのまま画像生成AIに貼り付けられる文章
+
+## 画像2：STEP 1〜4 作業イメージ4分割画像用プロンプト
+そのまま画像生成AIに貼り付けられる文章
+
+## 画像3：STEP 5〜8 作業イメージ4分割画像用プロンプト
+そのまま画像生成AIに貼り付けられる文章
+
+## 画像4：STEP 9以降 作業イメージ4分割画像用プロンプト
+そのまま画像生成AIに貼り付けられる文章
+
+以降もSTEPが続く場合は、STEP4つごとに画像5、画像6...として同じ形式で追加してください。
+
+必要であれば、画像生成時に失敗しやすい点や、追加で添付した方がよいスクリーンショットも最後に短く補足してください。`;
 }
 
 function parseBenefitOptions() {
@@ -1307,7 +1873,13 @@ function updateSelectedBenefitsDisplay() {
   els.selectedBenefits.textContent = selectedBenefits.length ? selectedBenefits.join(" / ") : "未選択";
 }
 
+function syncImagePromptTaskTitle() {
+  if (!els.imagePromptTaskTitle) return;
+  els.imagePromptTaskTitle.value = els.promptTitleInput.value.trim() || "この実行タスク";
+}
+
 function updateCardSelectedBenefitsDisplay() {
+  if (!els.cardBenefitOptions || !els.cardSelectedBenefits) return;
   const selectedBenefits = getCheckedValues(els.cardBenefitOptions);
   els.cardSelectedBenefits.textContent = selectedBenefits.length ? selectedBenefits.join(" / ") : "未選択";
 }
@@ -1329,15 +1901,12 @@ function renderBenefitOptions() {
   const options = parseBenefitOptions();
 
   els.benefitOptions.innerHTML = renderBenefitCheckboxMarkup([...selectedValues], "prompt-benefit");
-  els.cardBenefitOptions.innerHTML = renderBenefitCheckboxMarkup(getCheckedValues(els.cardBenefitOptions), "new-card-benefit");
 
   if (!options.length) {
     els.benefitOptions.innerHTML = `<p class="empty-benefits">効能候補を編集して入力してください。</p>`;
-    els.cardBenefitOptions.innerHTML = `<p class="empty-benefits">効能候補を編集して入力してください。</p>`;
   }
 
   updateSelectedBenefitsDisplay();
-  updateCardSelectedBenefitsDisplay();
 }
 
 async function copyPromptText(targetId) {
@@ -1364,8 +1933,10 @@ function resetPromptBuilder() {
   els.promptStepsInput.value = "";
   els.gptPromptOutput.value = "";
   els.tsussyPromptOutput.value = "";
+  els.completedProcedureInput.value = "";
   clearCheckedValues(els.benefitOptions);
   updateSelectedBenefitsDisplay();
+  syncImagePromptTaskTitle();
 }
 
 function setCropStatus(message) {
@@ -1618,6 +2189,19 @@ async function downloadCropPage(pageIndex) {
   const images = state.cropImages.slice(pageIndex * 8, pageIndex * 8 + 8);
   if (!images.length) return;
 
+  const dataUrl = await createCropPageDataUrl(pageIndex, images);
+  const filename = `crop-page-${pageIndex + 1}.png`;
+
+  const saved = await saveCropPagesToDesktop([{ filename, dataUrl }], `業務タスクスクショ-${formatDownloadTimestamp()}`);
+  if (saved) {
+    setCropStatus(`デスクトップに保存しました: ${saved.directory}`);
+    return;
+  }
+
+  triggerBrowserDownload(filename, dataUrl);
+}
+
+async function createCropPageDataUrl(pageIndex, images) {
   const pageCanvas = document.createElement("canvas");
   const localCtx = pageCanvas.getContext("2d");
   const cellW = 520;
@@ -1646,32 +2230,70 @@ async function downloadCropPage(pageIndex) {
             resolve();
           };
           img.src = image.dataUrl;
-        }),
+      }),
     ),
   );
 
+  return pageCanvas.toDataURL("image/png");
+}
+
+function triggerBrowserDownload(filename, dataUrl) {
   const link = document.createElement("a");
-  link.download = `crop-page-${pageIndex + 1}.png`;
-  link.href = pageCanvas.toDataURL("image/png");
+  link.download = filename;
+  link.href = dataUrl;
   link.click();
 }
 
-function wait(ms) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+function formatDownloadTimestamp(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}_${pad(date.getHours())}-${pad(
+    date.getMinutes(),
+  )}-${pad(date.getSeconds())}`;
+}
+
+async function saveCropPagesToDesktop(pages, folderName) {
+  try {
+    const response = await fetch("/api/crop-pages/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folderName, pages }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || "デスクトップ保存に失敗しました");
+    }
+    return result;
+  } catch (error) {
+    console.warn(error);
+    return null;
+  }
 }
 
 async function downloadAllCropPages() {
   const pageCount = Math.ceil(state.cropImages.length / 8);
   if (!pageCount) return;
 
-  setCropStatus(`${pageCount} ページをダウンロード中...`);
+  setCropStatus(`${pageCount} ページをデスクトップに保存中...`);
+  const pages = [];
   for (let pageIndex = 0; pageIndex < pageCount; pageIndex += 1) {
-    await downloadCropPage(pageIndex);
-    await wait(180);
+    const images = state.cropImages.slice(pageIndex * 8, pageIndex * 8 + 8);
+    const dataUrl = await createCropPageDataUrl(pageIndex, images);
+    pages.push({
+      filename: `crop-page-${pageIndex + 1}.png`,
+      dataUrl,
+    });
   }
-  setCropStatus(`${pageCount} ページをダウンロードしました`);
+
+  const saved = await saveCropPagesToDesktop(pages, `業務タスクスクショ-${formatDownloadTimestamp()}`);
+  if (saved) {
+    setCropStatus(`${pageCount} ページをデスクトップに保存しました: ${saved.directory}`);
+    return;
+  }
+
+  pages.forEach((page) => {
+    triggerBrowserDownload(page.filename, page.dataUrl);
+  });
+  setCropStatus(`${pageCount} ページをブラウザのダウンロードに保存しました`);
 }
 
 els.descriptionInput.addEventListener("input", () => {
@@ -1686,8 +2308,16 @@ els.resetBuilder.addEventListener("click", resetBuilderInputs);
 els.refreshPreview.addEventListener("click", drawRecipe);
 els.downloadPng.addEventListener("click", () => downloadImage("image/png"));
 els.downloadJpg.addEventListener("click", () => downloadImage("image/jpeg"));
-els.saveCardImage.addEventListener("click", saveCompletedCard);
+els.saveCardImage.addEventListener("click", summarizeTaskFlow);
+els.saveSummaryCard.addEventListener("click", saveSummarizedTaskFlow);
+els.saveExecutionProgress.addEventListener("click", saveExecutionProgress);
 els.cardGallery.addEventListener("click", (event) => {
+  const runTaskButton = event.target.closest("[data-run-task-card]");
+  if (runTaskButton) {
+    runTaskCard(runTaskButton.dataset.runTaskCard);
+    return;
+  }
+
   const downloadCardButton = event.target.closest("[data-download-completed-card]");
   if (downloadCardButton) {
     downloadCompletedCard(downloadCardButton.dataset.downloadCompletedCard);
@@ -1733,7 +2363,20 @@ els.cardGallery.addEventListener("click", (event) => {
     deleteCompletedCard(deleteButton.dataset.deleteCard);
   }
 });
-els.cardBenefitOptions.addEventListener("change", updateCardSelectedBenefitsDisplay);
+els.cardGallery.addEventListener("change", (event) => {
+  const checkbox = event.target.closest("[data-flow-check]");
+  if (!checkbox) return;
+  const item = checkbox.closest(".flow-check-item");
+  if (item) item.classList.toggle("completed", checkbox.checked);
+  updateTaskFlowCheck(checkbox.dataset.flowCheck, checkbox.dataset.checkKey, checkbox.checked);
+});
+els.executionContent.addEventListener("change", (event) => {
+  const checkbox = event.target.closest("[data-flow-check]");
+  if (!checkbox) return;
+  const item = checkbox.closest(".flow-check-item");
+  if (item) item.classList.toggle("completed", checkbox.checked);
+  updateTaskFlowCheck(checkbox.dataset.flowCheck, checkbox.dataset.checkKey, checkbox.checked);
+});
 els.cropVideoInput.addEventListener("change", loadCropVideo);
 els.generateCrops.addEventListener("click", generateCropImages);
 els.resetCropper.addEventListener("click", () => {
@@ -1777,6 +2420,8 @@ els.cropPages.addEventListener("click", (event) => {
   }
 });
 els.generatePrompts.addEventListener("click", generatePromptTexts);
+els.generateImagePrompt.addEventListener("click", generateImagePromptText);
+els.promptTitleInput.addEventListener("input", syncImagePromptTaskTitle);
 els.editBenefits.addEventListener("click", toggleBenefitsEditing);
 els.resetPrompts.addEventListener("click", resetPromptBuilder);
 els.benefitOptions.addEventListener("change", updateSelectedBenefitsDisplay);
@@ -1800,3 +2445,4 @@ drawRecipe();
 loadSavedCards();
 renderCropPages();
 renderBenefitOptions();
+syncImagePromptTaskTitle();

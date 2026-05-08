@@ -1,5 +1,5 @@
 :root {
-  --bg: #f5f2e9;
+  --bg: #eaf7ff;
   --paper: #fffdf7;
   --ink: #2b2118;
   --muted: #746a5f;
@@ -619,9 +619,52 @@ h2 {
   gap: 10px;
 }
 
+.prompt-output-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.prompt-output-actions button {
+  min-width: 320px;
+  background: var(--orange);
+  font-weight: 900;
+}
+
+.image-prompt-builder {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf7;
+  padding: 14px;
+}
+
+.image-prompt-builder h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.image-prompt-builder input[readonly] {
+  color: var(--ink);
+  background: #f8f3ea;
+  font-weight: 800;
+}
+
+.image-prompt-builder textarea {
+  min-height: 170px;
+}
+
 .prompt-output-panel textarea {
   min-height: 300px;
   line-height: 1.65;
+}
+
+.prompt-output-panel > textarea {
+  min-height: 300px;
+}
+
+.prompt-output-panel .image-prompt-builder textarea {
+  min-height: 170px;
 }
 
 #promptBenefitsInput[readonly] {
@@ -719,6 +762,253 @@ h2 {
   border-radius: 8px;
   background: #fff;
   overflow: hidden;
+}
+
+.task-flow-upload {
+  align-items: end;
+  grid-template-columns: minmax(240px, 1fr) minmax(240px, 1fr) minmax(280px, 1fr) 180px;
+}
+
+.task-flow-upload textarea {
+  min-height: 220px;
+  line-height: 1.65;
+}
+
+.summary-preview-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.summary-preview-empty {
+  min-height: 160px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--muted);
+  font-weight: 800;
+  text-align: center;
+  padding: 20px;
+}
+
+.summary-save-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.summary-save-actions button {
+  min-width: 220px;
+  font-weight: 900;
+}
+
+.summary-save-actions button:disabled {
+  background: #d9cebd;
+  color: #7b7166;
+  cursor: not-allowed;
+}
+
+.completed-task-card .saved-card-actions {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.completed-task-card .saved-card-actions button[data-run-task-card] {
+  background: var(--green);
+}
+
+.completed-task-card .saved-card-actions button[data-delete-card] {
+  background: #9b3d28;
+}
+
+.execution-detail {
+  display: grid;
+  gap: 18px;
+}
+
+.task-flow-card {
+  display: grid;
+  gap: 18px;
+  grid-column: 1 / -1;
+  padding: 16px;
+}
+
+.task-flow-hero {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) 1fr;
+  gap: 16px;
+  align-items: center;
+}
+
+.task-flow-hero img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #eadfce;
+  object-fit: contain;
+}
+
+.task-flow-hero h3 {
+  margin: 4px 0 0;
+  font-size: 24px;
+  line-height: 1.35;
+}
+
+.task-flow-images {
+  display: grid;
+  gap: 10px;
+}
+
+.task-flow-images h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.task-flow-images > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.task-flow-images figure {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.task-flow-images img {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #eadfce;
+  object-fit: contain;
+}
+
+.task-flow-images figcaption {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.reference-url {
+  display: inline-block;
+  max-width: 100%;
+  margin-top: 8px;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.flow-overview,
+.flow-step-section {
+  display: grid;
+  gap: 10px;
+}
+
+.flow-overview h4,
+.flow-step-section h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.flow-overview p,
+.flow-overview ol {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.75;
+}
+
+.flow-overview ol {
+  padding-left: 22px;
+}
+
+.flow-step-list {
+  display: grid;
+  gap: 10px;
+}
+
+.flow-step {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffdf7;
+  overflow: hidden;
+}
+
+.flow-step summary {
+  display: grid;
+  grid-template-columns: 86px 1fr;
+  gap: 10px;
+  align-items: center;
+  min-height: 54px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.flow-step summary::marker {
+  content: "";
+}
+
+.flow-step summary span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  border-radius: 8px;
+  background: var(--green);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.flow-step summary strong {
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.flow-step-details,
+.flow-checklist {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.flow-step-details p {
+  margin: 0;
+  border-left: 3px solid #d9cebd;
+  padding-left: 10px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+
+.flow-check-item {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 9px;
+  align-items: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  padding: 9px 10px;
+  line-height: 1.55;
+}
+
+.flow-check-item input {
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+}
+
+.flow-check-item span {
+  transition: color 0.15s ease, text-decoration-color 0.15s ease;
+}
+
+.flow-check-item.completed span {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
 }
 
 .saved-card img {
@@ -937,7 +1227,8 @@ h2 {
   .app,
   .split,
   .cropper-layout,
-  .cropper-controls {
+  .cropper-controls,
+  .task-flow-upload {
     grid-template-columns: 1fr;
   }
 
@@ -975,7 +1266,7 @@ h2 {
     top: 0;
     z-index: 5;
     border-bottom: 1px solid rgba(222, 211, 192, 0.75);
-    background: rgba(245, 242, 233, 0.96);
+    background: rgba(234, 247, 255, 0.96);
     padding-bottom: 10px;
   }
 
@@ -1006,5 +1297,15 @@ h2 {
 
   .topbar {
     align-items: stretch;
+  }
+
+  .task-flow-hero,
+  .flow-step summary {
+    grid-template-columns: 1fr;
+  }
+
+  .flow-step summary span {
+    justify-self: start;
+    padding: 0 12px;
   }
 }

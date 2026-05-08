@@ -1,6 +1,7 @@
 const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
+const os = require("node:os");
 const { randomUUID } = require("node:crypto");
 
 const PORT = Number(process.env.PORT || 5173);
@@ -67,6 +68,24 @@ function imageDataUrlToBuffer(dataUrl) {
   };
 }
 
+function safeLocalFilename(value, fallback = "image.png") {
+  return String(value || fallback)
+    .replace(/[\\/:*?"<>|]/g, "_")
+    .replace(/\.\.+/g, "_")
+    .trim()
+    .slice(0, 120) || fallback;
+}
+
+function formatLocalTimestamp(date = new Date()) {
+  const pad = (value) => String(value).padStart(2, "0");
+  return [
+    date.getFullYear(),
+    pad(date.getMonth() + 1),
+    pad(date.getDate()),
+    `${pad(date.getHours())}-${pad(date.getMinutes())}-${pad(date.getSeconds())}`,
+  ].join("-");
+}
+
 function readCards() {
   try {
     return JSON.parse(fs.readFileSync(CARD_DB_PATH, "utf8"));
@@ -111,6 +130,47 @@ async function createCard(req, res) {
     cards.push(card);
     writeCards(cards);
     sendJson(res, 201, card);
+  } catch (error) {
+    sendJson(res, 400, { error: error.message });
+  }
+}
+
+async function saveCropPagesToDesktop(req, res) {
+  try {
+    const payload = await readJson(req);
+    const pages = Array.isArray(payload.pages) ? payload.pages : [];
+
+    if (!pages.length) {
+      sendJson(res, 400, { error: "保存するページがありません" });
+      return;
+    }
+
+    if (pages.length > 100) {
+      sendJson(res, 413, { error: "一度に保存できるページ数を超えています" });
+      return;
+    }
+
+    const downloadDir = path.join(os.homedir(), "Downloads");
+    const folderName = safeLocalFilename(payload.folderName, `業務タスクスクショ-${formatLocalTimestamp()}`);
+    const outputDir = path.join(downloadDir, folderName);
+    fs.mkdirSync(outputDir, { recursive: true });
+
+    const files = [];
+    for (const [index, page] of pages.entries()) {
+      const { buffer, extension } = imageDataUrlToBuffer(String(page.dataUrl || ""));
+      if (buffer.length > 25_000_000) {
+        sendJson(res, 413, { error: "画像サイズが大きすぎます" });
+        return;
+      }
+      const fallbackName = `crop-page-${String(index + 1).padStart(2, "0")}${extension}`;
+      const filename = safeLocalFilename(page.filename, fallbackName);
+      const finalName = path.extname(filename) ? filename : `${filename}${extension}`;
+      const filePath = path.join(outputDir, finalName);
+      fs.writeFileSync(filePath, buffer);
+      files.push(finalName);
+    }
+
+    sendJson(res, 200, { ok: true, directory: outputDir, files });
   } catch (error) {
     sendJson(res, 400, { error: error.message });
   }
@@ -162,6 +222,10 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "POST" && req.url === "/api/cards") {
     createCard(req, res);
+    return;
+  }
+  if (req.method === "POST" && req.url === "/api/crop-pages/save") {
+    saveCropPagesToDesktop(req, res);
     return;
   }
   if (req.method === "DELETE" && /^\/api\/cards\/[^/?#]+$/.test(req.url)) {
