@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const { randomUUID } = require("node:crypto");
+const { execFile } = require("node:child_process");
 
 const PORT = Number(process.env.PORT || 5173);
 const PUBLIC_DIR = __dirname;
@@ -176,6 +177,29 @@ async function saveCropPagesToDesktop(req, res) {
   }
 }
 
+function saveScreenCapture(req, res) {
+  if (process.platform !== "darwin") {
+    sendJson(res, 400, { error: "この機能はmacOSのローカル環境で使えます" });
+    return;
+  }
+
+  const downloadDir = path.join(os.homedir(), "Downloads");
+  const filename = `article-screen-${formatLocalTimestamp()}.png`;
+  const filePath = path.join(downloadDir, filename);
+
+  execFile("/usr/sbin/screencapture", ["-i", "-x", filePath], { timeout: 300_000 }, (error) => {
+    if (error) {
+      const message =
+        error.killed || error.signal === "SIGTERM"
+          ? "スクショ保存がタイムアウトしました"
+          : "スクショ保存をキャンセルしたか、画面収録の許可がありません";
+      sendJson(res, 400, { error: message });
+      return;
+    }
+    sendJson(res, 200, { ok: true, filePath, filename });
+  });
+}
+
 function deleteCard(req, res) {
   const match = req.url.match(/^\/api\/cards\/([^/?#]+)$/);
   const cardId = match ? decodeURIComponent(match[1]) : "";
@@ -226,6 +250,10 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === "POST" && req.url === "/api/crop-pages/save") {
     saveCropPagesToDesktop(req, res);
+    return;
+  }
+  if (req.method === "POST" && req.url === "/api/screen-capture/save") {
+    saveScreenCapture(req, res);
     return;
   }
   if (req.method === "DELETE" && /^\/api\/cards\/[^/?#]+$/.test(req.url)) {

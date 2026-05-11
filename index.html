@@ -8,11 +8,14 @@
   </head>
   <body>
     <nav class="tabs" aria-label="画面切り替え">
-      <button class="tab-button" type="button" data-tab="cropper">スクショ作成</button>
+      <button class="tab-button" type="button" data-tab="cropper">動画スクショ作成</button>
+      <button class="tab-button" type="button" data-tab="pdf">PDF分割</button>
       <button class="tab-button" type="button" data-tab="prompts">プロンプト作成</button>
-      <button class="tab-button active" type="button" data-tab="summarize">フローまとめ</button>
+      <button class="tab-button active" type="button" data-tab="summarize">タスク登録</button>
       <button class="tab-button" type="button" data-tab="completed">完成品</button>
       <button class="tab-button" type="button" data-tab="execute">実行中の画面</button>
+      <button class="tab-button" type="button" data-tab="usage">動画からの作り方</button>
+      <button class="tab-button" type="button" data-tab="documentUsage">文書からの作り方</button>
     </nav>
 
     <main id="builderTab" class="app tab-panel" hidden>
@@ -140,7 +143,7 @@
       <header class="topbar cards-topbar">
         <div>
           <p class="eyebrow">Task Flow Summarizer</p>
-          <h1>AI画像と作業フローをまとめる</h1>
+          <h1>作業タスク登録画面</h1>
         </div>
       </header>
 
@@ -158,7 +161,7 @@
           <input id="cardImageInput" type="file" accept="image/png,image/jpeg,image/webp" multiple />
         </div>
         <div class="field wide">
-          <label for="workflowTextInput">AIが生成した作業フロー</label>
+          <label for="workflowTextInput">作業手順書(Claudeで生成)</label>
           <textarea id="workflowTextInput" rows="12" placeholder="目的、全体の流れ、実行タスク一覧、チェックリストを含む文章を貼り付け"></textarea>
         </div>
         <div class="field">
@@ -174,6 +177,7 @@
         </div>
         <div id="summaryPreview" class="summary-preview-empty">作業タスク名、画像、作業フローを入れて「まとめる」を押してください。</div>
         <div class="summary-save-actions">
+          <button id="cancelSummaryEdit" class="reset-button" type="button" hidden>修正をキャンセル</button>
           <button id="saveSummaryCard" type="button" disabled>完成品に保存</button>
         </div>
       </section>
@@ -211,6 +215,7 @@
         </div>
         <div id="executionContent" class="summary-preview-empty">実行するカードが選択されていません。</div>
         <div class="summary-save-actions">
+          <span id="executionSaveMessage" class="save-message" aria-live="polite"></span>
           <button id="saveExecutionProgress" type="button" disabled>進捗を保存</button>
         </div>
       </section>
@@ -245,6 +250,10 @@
             <label>&nbsp;</label>
             <button id="resetCropper" class="reset-button" type="button">リセット</button>
           </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button id="captureCurrentScreen" class="screen-capture-button" type="button">表示画面を選択保存</button>
+          </div>
         </section>
 
         <section class="panel crop-preview-panel">
@@ -265,6 +274,45 @@
           </div>
           <div id="cropPager" class="crop-pager"></div>
           <div id="cropPages" class="crop-pages"></div>
+        </section>
+      </section>
+    </main>
+
+    <main id="pdfTab" class="pdf-page tab-panel" hidden>
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">PDF Page Combiner</p>
+          <h1>PDFの複数ページを指定枚数ずつ1枚にまとめる</h1>
+        </div>
+      </header>
+
+      <section class="pdf-layout">
+        <section class="panel pdf-controls">
+          <div class="field">
+            <label for="pdfInput">PDFファイル <span class="label-note">( PrintFriendly →PrintFriendlyページ → PDF  → ダウンロード )</span></label>
+            <input id="pdfInput" type="file" accept="application/pdf,.pdf" />
+          </div>
+          <div class="field">
+            <label for="pdfPagesPerImage">1枚にまとめるページ数</label>
+            <input id="pdfPagesPerImage" type="number" min="1" max="24" value="8" />
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button id="generatePdfPages" type="button">PDF画像を作成</button>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button id="resetPdfPages" class="reset-button" type="button">リセット</button>
+          </div>
+        </section>
+
+        <section class="panel pdf-results-panel">
+          <div class="panel-title">
+            <h2>PDF画像生成一覧</h2>
+            <span id="pdfPageStatus">0ページ / 0枚</span>
+          </div>
+          <div id="pdfPager" class="crop-pager"></div>
+          <div id="pdfPages" class="crop-pages"></div>
         </section>
       </section>
     </main>
@@ -340,10 +388,216 @@ B級レシピ 時短 材料5個以下 子供向け
       </section>
     </main>
 
+    <main id="usageTab" class="usage-page tab-panel" hidden>
+      <header class="topbar cards-topbar">
+        <div>
+          <p class="eyebrow">How To Use</p>
+          <h1>サイトの使い方</h1>
+        </div>
+      </header>
+
+      <section class="panel usage-panel">
+        <div class="panel-title">
+          <h2>作業フロー画像とタスク登録までの手順</h2>
+          <span>全8ステップ</span>
+        </div>
+        <div class="usage-flow-map" aria-label="作業フローの全体像">
+          <div class="usage-flow-node">
+            <span class="usage-flow-kicker">素材作成</span>
+            <strong>YouTube動画</strong>
+            <p>画面収録してスクショ分割を作成</p>
+          </div>
+          <div class="usage-flow-arrow" aria-hidden="true"></div>
+          <div class="usage-flow-node">
+            <span class="usage-flow-kicker">情報整理</span>
+            <strong>NotebookLM</strong>
+            <p>動画リンクからレポートを作成</p>
+          </div>
+          <div class="usage-flow-arrow" aria-hidden="true"></div>
+          <div class="usage-flow-node">
+            <span class="usage-flow-kicker">生成準備</span>
+            <strong>Claude / GPT</strong>
+            <p>作業手順書と画像生成プロンプトを作成</p>
+          </div>
+          <div class="usage-flow-arrow" aria-hidden="true"></div>
+          <div class="usage-flow-node usage-flow-finish">
+            <span class="usage-flow-kicker">完成</span>
+            <strong>タスク登録</strong>
+            <p>手順書とAI作業フロー画像を登録</p>
+          </div>
+        </div>
+        <ol class="usage-steps">
+          <li>
+            <span class="usage-step-number">1</span>
+            <div>
+              <h3>YouTubeの動画を画面収録</h3>
+              <p>作業手順にしたいYouTube動画を再生し、画面収録で動画ファイルを作成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">2</span>
+            <div>
+              <h3>スクショ分割を作成</h3>
+              <p>収録した動画を「スクショ作成」で分割し、スクショの完成データを作ります。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">3</span>
+            <div>
+              <h3>NotebookLMでレポートを作る</h3>
+              <p>YouTubeの動画リンクをNotebookLMに入れて、作業内容をまとめたレポートを完成させます。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">4</span>
+            <div>
+              <h3>Claude用プロンプトを作る</h3>
+              <p>作ったレポートを添付し、「プロンプト作成」でClaudeの作業手順書用プロンプトを作成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">5</span>
+            <div>
+              <h3>Claudeで作業手順書を生成</h3>
+              <p>Claudeにプロンプトと分割スクショを添付してチャットで送り、作業手順書を生成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">6</span>
+            <div>
+              <h3>GPT画像生成用プロンプトを作る</h3>
+              <p>下枠にClaudeで作った作業手順書をコピペし、GPT画像生成用プロンプトを作成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">7</span>
+            <div>
+              <h3>AI作業フロー画像を生成</h3>
+              <p>GPT画像生成用プロンプトとスクショを添付し、AIによる作業フロー画像を生成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">8</span>
+            <div>
+              <h3>タスク登録画面に登録</h3>
+              <p>4で作った作業手順書と、7で作った作業フロー画像を「タスク登録」画面に入れて登録すれば完成です。</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </main>
+
+    <main id="documentUsageTab" class="usage-page tab-panel" hidden>
+      <header class="topbar cards-topbar">
+        <div>
+          <p class="eyebrow">How To Use</p>
+          <h1>文書からの作り方</h1>
+        </div>
+      </header>
+
+      <section class="panel usage-panel">
+        <div class="panel-title">
+          <h2>作業フロー画像とタスク登録までの手順</h2>
+          <span>全8ステップ</span>
+        </div>
+        <div class="usage-flow-map" aria-label="文書から作る作業フローの全体像">
+          <div class="usage-flow-node">
+            <span class="usage-flow-kicker">素材作成</span>
+            <strong>サイト / PDF</strong>
+            <p>PrintFriendlyでPDF化し、PDF分割画像を作成</p>
+          </div>
+          <div class="usage-flow-arrow" aria-hidden="true"></div>
+          <div class="usage-flow-node">
+            <span class="usage-flow-kicker">情報整理</span>
+            <strong>NotebookLM</strong>
+            <p>分割画像と文章からレポートを作成</p>
+          </div>
+          <div class="usage-flow-arrow" aria-hidden="true"></div>
+          <div class="usage-flow-node">
+            <span class="usage-flow-kicker">生成準備</span>
+            <strong>Claude / GPT</strong>
+            <p>作業手順書と画像生成プロンプトを作成</p>
+          </div>
+          <div class="usage-flow-arrow" aria-hidden="true"></div>
+          <div class="usage-flow-node usage-flow-finish">
+            <span class="usage-flow-kicker">完成</span>
+            <strong>タスク登録</strong>
+            <p>手順書とAI作業フロー画像を登録</p>
+          </div>
+        </div>
+        <ol class="usage-steps">
+          <li>
+            <span class="usage-step-number">1</span>
+            <div>
+              <h3>サイトを開きPrintFriendlyでPDFダウンロード</h3>
+              <p>作業手順にしたいサイトを開き、PrintFriendlyページからPDFを作成してダウンロードします。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">2</span>
+            <div>
+              <h3>PDF分割で分割画像を生成</h3>
+              <p>ダウンロードしたPDFを「PDF分割」に添付し、指定枚数ごとの分割画像を作成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">3</span>
+            <div>
+              <h3>NotebookLMでレポートを作る</h3>
+              <p>分割した画像と、可能なら全選択した文章もNotebookLMに載せて、作業内容をまとめたレポートを完成させます。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">4</span>
+            <div>
+              <h3>Claude用プロンプトを作る</h3>
+              <p>作ったレポートを添付し、「プロンプト作成」でClaudeの作業手順書用プロンプトを作成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">5</span>
+            <div>
+              <h3>Claudeで作業手順書を生成</h3>
+              <p>Claudeにプロンプトと分割画像を添付してチャットで送り、作業手順書を生成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">6</span>
+            <div>
+              <h3>GPT画像生成用プロンプトを作る</h3>
+              <p>下枠にClaudeで作った作業手順書をコピペし、GPT画像生成用プロンプトを作成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">7</span>
+            <div>
+              <h3>AI作業フロー画像を生成</h3>
+              <p>GPT画像生成用プロンプトと分割画像を添付し、AIによる作業フロー画像を生成します。</p>
+            </div>
+          </li>
+          <li>
+            <span class="usage-step-number">8</span>
+            <div>
+              <h3>タスク登録画面に登録</h3>
+              <p>4で作った作業手順書と、7で作った作業フロー画像を「タスク登録」画面に入れて登録すれば完成です。</p>
+            </div>
+          </li>
+        </ol>
+      </section>
+    </main>
+
     <video id="videoProbe" muted playsinline></video>
     <video id="cropVideoProbe" muted playsinline></video>
     <canvas id="scratchCanvas"></canvas>
     <canvas id="cropWorkCanvas"></canvas>
+    <div id="imageZoomModal" class="image-zoom-modal" hidden>
+      <button id="closeImageZoom" class="image-zoom-close" type="button" aria-label="拡大画像を閉じる">×</button>
+      <button id="prevImageZoom" class="image-zoom-nav image-zoom-prev" type="button" aria-label="前の画像を見る">&lsaquo;</button>
+      <img id="imageZoomPreview" src="" alt="">
+      <button id="nextImageZoom" class="image-zoom-nav image-zoom-next" type="button" aria-label="次の画像を見る">&rsaquo;</button>
+      <div id="imageZoomCounter" class="image-zoom-counter"></div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="./app.js"></script>
   </body>
 </html>
